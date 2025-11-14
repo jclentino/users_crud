@@ -1,0 +1,357 @@
+openapi: 3.0.0
+info:
+  title: API gestion de usuarios 
+  version: 1.0.0
+  description: |
+    Documentación completa de autenticación, usuarios y estado del servidor.
+
+servers:
+  - url: http://localhost:4000
+    description: Servidor local
+
+tags:
+  - name: Auth
+  - name: Users
+  - name: System
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+
+    #############################
+    # AUTH SCHEMAS
+    #############################
+
+    UserRegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          example: Juan Pérez
+        email:
+          type: string
+          example: juan@example.com
+        password:
+          type: string
+          example: "123456"
+        role:
+          type: string
+          example: admin
+
+    UserLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: juan@example.com
+        password:
+          type: string
+          example: "123456"
+
+    RegisterSuccessResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Usuario creado
+        user:
+          type: object
+          properties:
+            _id:
+              type: string
+              example: 6740aaf32d2fd123098fba11
+            name:
+              type: string
+              example: Juan Pérez
+            email:
+              type: string
+              example: juan@example.com
+            role:
+              type: string
+              example: admin
+
+    LoginSuccessResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIs...
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Error descriptivo del backend
+        error:
+          type: string
+          example: Detalles del error (si aplica)
+
+    #############################
+    # USERS SCHEMAS
+    #############################
+
+    UserResponse:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 6740aaf32d2fd123098fba11
+        name:
+          type: string
+          example: Juan Pérez
+        email:
+          type: string
+          example: juan@example.com
+        role:
+          type: string
+          example: admin
+
+paths:
+
+  #########################################
+  # AUTH
+  #########################################
+
+  /api/register:
+    post:
+      tags: [Auth]
+      summary: Registrar usuario
+      description: Crea un nuevo usuario en la base de datos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserRegisterRequest"
+      responses:
+        "201":
+          description: Usuario registrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterSuccessResponse"
+
+        "400":
+          description: Datos inválidos o email existente
+          content:
+            application/json:
+              examples:
+                CamposRequeridos:
+                  value:
+                    message: name, email y password son requeridos
+                EmailDuplicado:
+                  value:
+                    message: Email ya registrado
+                ErrorDesconocido:
+                  value:
+                    message: Error al crear usuario
+                    error: "Detalle del error devuelto por mongoose"
+
+  /api/login:
+    post:
+      tags: [Auth]
+      summary: Iniciar sesión
+      description: Devuelve un JWT si las credenciales son válidas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserLoginRequest"
+      responses:
+        "200":
+          description: Login exitoso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginSuccessResponse"
+
+        "400":
+          description: Campos faltantes o credenciales incorrectas
+          content:
+            application/json:
+              examples:
+                CamposRequeridos:
+                  value:
+                    message: email y password son requeridos
+                CredencialesInvalidas:
+                  value:
+                    message: Credenciales inválidas
+
+        "500":
+          description: Error interno del servidor
+          content:
+            application/json:
+              example:
+                message: Error en login
+                error: "detalle del error"
+
+  #########################################
+  # USERS (PROTEGIDAS)
+  #########################################
+
+  /api/users:
+    get:
+      security:
+        - BearerAuth: []
+      tags: [Users]
+      summary: Obtener todos los usuarios
+      responses:
+        "200":
+          description: Lista de usuarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserResponse"
+
+        "500":
+          description: Error al obtener usuarios
+          content:
+            application/json:
+              example:
+                message: Error al obtener usuarios
+                error: "detalle"
+
+    post:
+      security:
+        - BearerAuth: []
+      tags: [Users]
+      summary: Crear un usuario (protegido)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserRegisterRequest"
+      responses:
+        "201":
+          description: Usuario creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+
+        "400":
+          description: Error de validación o email duplicado
+          content:
+            application/json:
+              examples:
+                CamposRequeridos:
+                  value: { message: "name, email y password son requeridos" }
+                EmailDuplicado:
+                  value: { message: "Email ya registrado" }
+                ErrorCreando:
+                  value:
+                    message: Error creando usuario
+                    error: "detalle"
+
+  /api/users/{id}:
+    get:
+      security:
+        - BearerAuth: []
+      tags: [Users]
+      summary: Obtener usuario por ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Usuario encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+
+        "400":
+          description: ID inválido
+          content:
+            application/json:
+              example:
+                message: ID invalido
+
+        "404":
+          description: Usuario no encontrado
+          content:
+            application/json:
+              example:
+                message: Usuario no encontrado
+
+        "500":
+          description: Error interno
+          content:
+            application/json:
+              example:
+                message: Error
+                error: "detalle"
+
+    delete:
+      security:
+        - BearerAuth: []
+      tags: [Users]
+      summary: Eliminar usuario
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Usuario eliminado
+          content:
+            application/json:
+              example:
+                message: Usuario eliminado
+                id: 6740aaf32d2fd123098fba11
+
+        "400":
+          description: ID inválido
+          content:
+            application/json:
+              example:
+                message: ID invalido
+
+        "404":
+          description: Usuario no encontrado
+          content:
+            application/json:
+              example:
+                message: Usuario no encontrado
+
+        "500":
+          description: Error eliminando
+          content:
+            application/json:
+              example:
+                message: Error
+                error: "detalle"
+
+  #########################################
+  # SYSTEM
+  #########################################
+
+  /api/ping:
+    get:
+      tags: [System]
+      summary: Verificar estado del servidor
+      responses:
+        "200":
+          description: Servidor activo
+          content:
+            application/json:
+              example:
+                message: pong
+                status: ok
